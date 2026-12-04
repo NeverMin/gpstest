@@ -43,6 +43,23 @@ android {
                 includeInBundle = false
             }
         }
+
+        selfhosted {
+            dimension "map"
+            applicationId "com.android.gpstest.selfhosted"
+            dependenciesInfo {
+                includeInApk = false
+                includeInBundle = false
+            }
+        }
+    }
+
+    sourceSets {
+        selfhosted {
+            java.srcDir 'src/osmdroid/java'
+            res.srcDir 'src/osmdroid/res'
+            assets.srcDir 'src/osmdroid/assets'
+        }
     }
 
     packagingOptions {
@@ -201,8 +218,9 @@ dependencies {
     googleImplementation 'com.google.maps.android:android-maps-utils:2.2.6'
     // Use suspend coroutines instead of callbacks (Google flavor only)
     googleImplementation 'com.google.maps.android:maps-ktx:3.1.0'
-    // OSM Droid (fdroid flavor only)
+    // OSM Droid (F-Droid and self-hosted flavors)
     osmdroidImplementation 'org.osmdroid:osmdroid-android:6.1.11'
+    selfhostedImplementation 'org.osmdroid:osmdroid-android:6.1.11'
 
     //
     // Jetpack Compose for UI

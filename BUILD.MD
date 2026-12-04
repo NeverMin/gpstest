@@ -19,6 +19,34 @@ The below steps will help you build and run the project.
 
 ### Building from the command line using Gradle
 
+#### Access to Google or Github ets. proxy:
+- https proxy `https_proxy='192.168.1.240:3128'`
+
+There are three independent map flavors:
+
+| Flavor | Map source | Application ID |
+| --- | --- | --- |
+| `google` | Original Google Maps | `com.android.gpstest` |
+| `osmdroid` | Original osmdroid sources | `com.android.gpstest.osmdroid` |
+| `selfhosted` | Self-hosted satellite tiles via osmdroid | `com.android.gpstest.selfhosted` |
+
+The `selfhosted` flavor shares the osmdroid implementation and uses
+`https://map.remote-id.cn/wmts/satellite/webmercator/{z}/{x}/{y}.png`
+in both map and accuracy screens, including after resuming the app. It uses
+256x256 XYZ tiles at zoom levels 0 through 19, with a separate tile-source
+cache name. It does not use Google Maps SDK, Google Play Services, or a Google
+Maps API key. The original two flavors retain their map behavior.
+
+Build with `./gradlew :GPSTest:assembleSelfhostedDebug`, or select
+`selfhostedDebug` in Android Studio. Install with
+`./gradlew :GPSTest:installSelfhostedDebug`. The launcher name is
+`GPSTest Self-hosted`, and its separate package allows all three flavors to
+be installed together. Dark mode does not recolor the satellite imagery.
+
+Before distributing this flavor, verify imagery licensing and any required
+attribution with the tile service owner. On a device, check both map screens,
+background/resume behavior, and alignment with known WGS84 control points.
+
 1. To build and push the app to the device, run `gradlew installGoogleDebug` from the command line at the root of the project for the version of GPSTest on Google Play.  If you want to build the Fdroid version with OSM Droid, then use `gradlew installOsmdroidDebug`.
 3. To start the app, run `adb shell am start -n com.android.gpstest/.GpsTestActivity` for the Google Play version, or `adb shell am start -n com.android.gpstest.fdroid/.GpsTestActivity` for the Fdroid version (alternately, you can manually start the app)
 

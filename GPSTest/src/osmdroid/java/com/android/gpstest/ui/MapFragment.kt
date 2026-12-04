@@ -31,6 +31,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.flowWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.android.gpstest.Application
+import com.android.gpstest.BuildConfig
 import com.android.gpstest.R
 import com.android.gpstest.library.data.LocationRepository
 import com.android.gpstest.library.util.MathUtils
@@ -40,6 +41,7 @@ import com.android.gpstest.map.MapConstants
 import com.android.gpstest.map.MapViewModelController
 import com.android.gpstest.map.MapViewModelController.MapInterface
 import com.android.gpstest.map.OnMapClickListener
+import com.android.gpstest.map.SelfHostedSatelliteTileSource
 import com.android.gpstest.util.MapUtils
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -101,7 +103,13 @@ class MapFragment : Fragment(), MapInterface {
                 Application.app
             )
         )
+        if (BuildConfig.FLAVOR == "selfhosted") {
+            Configuration.getInstance().userAgentValue = BuildConfig.APPLICATION_ID
+        }
         val map = MapView(inflater.context)
+        if (BuildConfig.FLAVOR == "selfhosted") {
+            map.setTileSource(SelfHostedSatelliteTileSource())
+        }
         this.map = map
         map.setMultiTouchControls(true)
         map.setBuiltInZoomControls(false)
@@ -214,6 +222,10 @@ class MapFragment : Fragment(), MapInterface {
 
     @Throws(UnsupportedEncodingException::class)
     private fun setMapBoxTileSource(mapType: String) {
+        // The self-hosted flavor uses the same source in map and accuracy modes.
+        if (BuildConfig.FLAVOR == "selfhosted") {
+            return
+        }
         // To prevent web scrapers from easily finding the key, we store it encoded
         val keyBase64 = "amdXY2VockFndXc2R1R1U3dQTmk="
         val key = MathUtils.fromBase64(keyBase64)
