@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="map_wgs84_coordinates" translatable="false">%1$s %2$s° %3$s %4$s°</string>
+</resources>

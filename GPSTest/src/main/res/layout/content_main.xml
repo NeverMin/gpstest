@@ -37,6 +37,23 @@
                 tools:showIn="@layout/app_bar_main"
                 tools:context="com.android.gpstest.ui.MainActivity"/>
 
+            <TextView
+                android:id="@+id/map_coordinates"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_alignParentTop="true"
+                android:layout_centerHorizontal="true"
+                android:layout_margin="12dp"
+                android:background="#B3000000"
+                android:gravity="center"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="6dp"
+                android:textColor="@android:color/white"
+                android:textSize="14sp"
+                android:visibility="gone"
+                tools:text="123.5 m 135°&#10;Lat: 28.384738512345678° Long: -87.32837461234567°"
+                tools:visibility="visible" />
+
             <!-- Top card to enter ground truth information - CardView first, then MotionLayout
                  (MotionLayout doesn't resize dynamically well during animations, so instead of
                  putting MotionLayout within CardView we put it on top, and then pass through taps

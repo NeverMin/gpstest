@@ -31,10 +31,12 @@ import android.preference.PreferenceManager
 import android.util.Log
 import android.view.Menu
 import android.view.MenuItem
+import android.view.MotionEvent
 import android.view.View
 import android.widget.CheckBox
 import android.widget.CompoundButton
 import android.widget.ProgressBar
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
@@ -80,11 +82,30 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import java.math.BigDecimal
 import javax.inject.Inject
 import kotlin.system.exitProcess
+
+fun formatMapCoordinates(context: Context, location: Location, heading: Int?): String {
+    val altitude = if (location.hasAltitude()) {
+        context.getString(R.string.gps_altitude_value_meters, location.altitude)
+    } else null
+    val summary = listOfNotNull(altitude, heading?.let { "$it°" }).joinToString(" ")
+    val coordinates = context.getString(
+        R.string.map_wgs84_coordinates,
+        context.getString(R.string.latitude_label),
+        BigDecimal.valueOf(location.latitude).stripTrailingZeros().toPlainString(),
+        context.getString(R.string.longitude_label),
+        BigDecimal.valueOf(location.longitude).stripTrailingZeros().toPlainString()
+    )
+    return if (summary.isEmpty()) coordinates else "$summary\n$coordinates"
+}
 
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks {
@@ -113,6 +134,12 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks {
 
     private var switch: SwitchMaterial? = null
     private var lastLocation: Location? = null
+    private var mapCoordinates: TextView? = null
+    private var hasMapCoordinates = false
+    private var mapHeading: Int? = null
+    private var mapSensorFlow: Job? = null
+    private var mapTouchInProgress = false
+    private val hideMapCoordinates = Runnable { mapCoordinates?.visibility = View.GONE }
     var lastSavedInstanceState: Bundle? = null
     private var userDeniedPermission = false
     private var benchmarkController: BenchmarkController? = null
@@ -178,6 +205,7 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks {
         binding = ActivityMainBinding.inflate(layoutInflater)
         val view = binding.root
         setContentView(view)
+        mapCoordinates = findViewById(R.id.map_coordinates)
 
         benchmarkController = BenchmarkControllerImpl(this, findViewById(R.id.mainlayout))
 
@@ -442,6 +470,54 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks {
         goToNavDrawerItem(position)
     }
 
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN &&
+            currentNavDrawerPosition == NavigationDrawerFragment.NAVDRAWER_ITEM_MAP &&
+            !binding.navDrawerLeftPane.isDrawerVisible(GravityCompat.START)
+        ) {
+            val container = findViewById<View>(R.id.fragment_container)
+            val position = IntArray(2)
+            container.getLocationOnScreen(position)
+            mapTouchInProgress = event.rawX >= position[0] &&
+                event.rawX < position[0] + container.width &&
+                event.rawY >= position[1] &&
+                event.rawY < position[1] + container.height
+            if (mapTouchInProgress && hasMapCoordinates) {
+                mapCoordinates?.removeCallbacks(hideMapCoordinates)
+                mapCoordinates?.visibility = View.VISIBLE
+            }
+        } else if (mapTouchInProgress &&
+            (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL)
+        ) {
+            mapTouchInProgress = false
+            scheduleMapCoordinatesHide()
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
+    private fun scheduleMapCoordinatesHide() {
+        mapCoordinates?.removeCallbacks(hideMapCoordinates)
+        mapCoordinates?.postDelayed(hideMapCoordinates, 300_000L)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun observeMapHeading() {
+        mapSensorFlow?.cancel()
+        mapSensorFlow = repository.getSensorUpdates()
+            .flowWithLifecycle(lifecycle, Lifecycle.State.STARTED)
+            .map { it.values[0] }
+            .filter { it.isFinite() }
+            .map { (((it % 360.0) + 360.0) % 360.0).toInt() }
+            .distinctUntilChanged()
+            .onEach { heading ->
+                mapHeading = heading
+                if (hasMapCoordinates) {
+                    lastLocation?.let { mapCoordinates?.text = formatMapCoordinates(this, it, heading) }
+                }
+            }
+            .launchIn(lifecycleScope)
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun goToNavDrawerItem(item: Int) {
         // Update the main content by replacing fragments
@@ -563,10 +639,18 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks {
             }
         }
         supportFragmentManager.beginTransaction().show(mapFragment!!).commit()
+        mapCoordinates?.visibility = if (hasMapCoordinates) View.VISIBLE else View.GONE
+        if (hasMapCoordinates) scheduleMapCoordinatesHide()
+        observeMapHeading()
         title = resources.getString(R.string.gps_map_title)
     }
 
     private fun hideMapFragment() {
+        mapSensorFlow?.cancel()
+        mapSensorFlow = null
+        mapTouchInProgress = false
+        mapCoordinates?.removeCallbacks(hideMapCoordinates)
+        mapCoordinates?.visibility = View.GONE
         val fm = supportFragmentManager
         mapFragment = fm.findFragmentByTag(MapConstants.MODE_MAP) as MapFragment?
         if (mapFragment != null && !mapFragment!!.isHidden) {
@@ -780,6 +864,13 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks {
             .flowWithLifecycle(lifecycle, Lifecycle.State.STARTED)
             .onEach {
                 lastLocation = it
+                mapCoordinates?.text = formatMapCoordinates(this, it, mapHeading)
+                val firstCoordinates = !hasMapCoordinates
+                hasMapCoordinates = true
+                if (firstCoordinates && currentNavDrawerPosition == NavigationDrawerFragment.NAVDRAWER_ITEM_MAP) {
+                    mapCoordinates?.visibility = View.VISIBLE
+                    if (!mapTouchInProgress) scheduleMapCoordinatesHide()
+                }
                 //Log.d(TAG, "Activity location: ${it.toNotificationTitle()}")
 
                 hideProgressBar()
@@ -799,7 +890,12 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks {
         val gnssStateObserver = Observer<FixState> { fixState ->
             when (fixState) {
                 is FixState.Acquired -> hideProgressBar()
-                is FixState.NotAcquired -> if (isTrackingStarted(prefs)) showProgressBar()
+                is FixState.NotAcquired -> {
+                    hasMapCoordinates = false
+                    mapCoordinates?.removeCallbacks(hideMapCoordinates)
+                    mapCoordinates?.visibility = View.GONE
+                    if (isTrackingStarted(prefs)) showProgressBar()
+                }
             }
         }
         signalInfoViewModel.fixState.observe(
@@ -811,6 +907,9 @@ class MainActivity : AppCompatActivity(), NavigationDrawerCallbacks {
     private fun gpsStop() {
         PreferenceUtils.saveTrackingStarted(false, prefs)
         locationFlow?.cancel()
+        hasMapCoordinates = false
+        mapCoordinates?.removeCallbacks(hideMapCoordinates)
+        mapCoordinates?.visibility = View.GONE
 
         // Reset the options menu to trigger updates to action bar menu items
         invalidateOptionsMenu()
