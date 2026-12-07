@@ -27,6 +27,7 @@ deploymentTargetDropDown.xml
 render.experimental.xml
 
 # Keystore files
+secure.properties
 *.jks
 *.keystore
 

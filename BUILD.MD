@@ -52,28 +52,26 @@ background/resume behavior, and alignment with known WGS84 control points.
 
 ### Release builds
 
-To build a release build, you first need to create a `gradle.properties` file that points to a `secure.properties` file, and a `secure.properties` file that points to your keystore and alias. 
-
-The `gradle.properties` file is located in the `\GPSTest` directory and has the contents:
-
-```
-secure.properties=<full_path_to_secure_properties_file>
-```
-
-The "secure.properties" file (in the location specified in gradle.properties) has the contents:
+Create a local `secure.properties` next to `gradlew` with the following
+entries. No change to `gradle.properties` is needed. Keep this file and the
+release keystore out of version control.
 
 ```
-key.store=<full_path_to_keystore_file>
+key.store=GPSTest/release-key.jks
 key.alias=<key_alias_name>
 key.storepassword=yourKeystorePassword
 key.keypassword=yourKeyPassword
 ```
 
-Note that the paths in these files always use the Unix path separator  `/`, even on Windows. If you use the Windows path separator `\` you will get the error `No value has been specified for property 'signingConfig.keyAlias'.`
+With the default configuration, `key.store` is relative to the repository
+root, or it can be absolute. To use a different configuration file, set
+`secure.properties=<absolute_path_to_properties_file>` in `gradle.properties`.
+For this explicit override, relative `key.store` paths are resolved from the
+`GPSTest/` app module as before. Use `/` in paths, including on Windows.
 
-To build the release build on Linux, run:
+On Linux, with JDK 21 selected, run from the repository root:
 
-`JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew assembleRelease`
+`./gradlew assembleRelease`
 
 On Windows PowerShell, run:
 

@@ -81,32 +81,24 @@ android {
         disable 'MissingTranslation', 'ExtraTranslation', 'StringFormatInvalid'
     }
 
-    if (project.hasProperty("secure.properties")
-            && new File(project.property("secure.properties")).exists()) {
-
-        Properties props = new Properties()
-        props.load(new FileInputStream(file(project.property("secure.properties"))))
-
-        signingConfigs {
-            debug {
-                storeFile file("gpstest.debug.keystore")
-            }
-
-            release {
-                storeFile file(props['key.store'])
+    def signingPropertiesPath = project.findProperty("secure.properties")
+    def signingPropertiesFile = rootProject.file(signingPropertiesPath ?: "secure.properties")
+    if (signingPropertiesPath != null && !signingPropertiesFile.isFile()) {
+        throw new GradleException("Signing properties file not found: ${signingPropertiesFile}")
+    }
+    signingConfigs {
+        debug {
+            storeFile file("gpstest.debug.keystore")
+        }
+        release {
+            if (signingPropertiesFile.isFile()) {
+                Properties props = new Properties()
+                signingPropertiesFile.withInputStream { props.load(it) }
+                // Explicit configurations historically resolved keystore paths from the app module.
+                storeFile signingPropertiesPath != null ? project.file(props['key.store']) : rootProject.file(props['key.store'])
                 keyAlias props['key.alias']
                 storePassword props['key.storepassword']
                 keyPassword props['key.keypassword']
-            }
-        }
-    } else {
-        signingConfigs {
-            debug {
-                storeFile file("gpstest.debug.keystore")
-            }
-
-            release {
-                // Nothing here
             }
         }
     }
